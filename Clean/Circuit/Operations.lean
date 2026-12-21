@@ -30,9 +30,63 @@ inductive NestedOperations (F : Type) where
   | single : FlatOperation F → NestedOperations F
   | nested : String × List (NestedOperations F) → NestedOperations F
 
+mutual
+/-- The flat operations of a tree of nested operations, in order. -/
 def NestedOperations.toFlat {F : Type} : NestedOperations F → List (FlatOperation F)
   | .single op => [op]
-  | .nested (_, lst) => List.flatMap toFlat lst
+  | .nested (_, lst) => toFlatList lst
+termination_by structural x => x
+
+/-- The flat operations of a list of trees of nested operations, in order. -/
+def NestedOperations.toFlatList {F : Type} : List (NestedOperations F) → List (FlatOperation F)
+  | [] => []
+  | op :: ops => op.toFlat ++ toFlatList ops
+termination_by structural x => x
+end
+
+/-- Flattening a list of trees concatenates the flattened trees. -/
+@[simp]
+theorem NestedOperations.toFlatList_eq_flatMap {F : Type} (ops : List (NestedOperations F)) :
+    toFlatList ops = ops.flatMap toFlat := by
+  induction ops with
+  | nil => rfl
+  | cons op ops ih => rw [toFlatList, ih, List.flatMap_cons]
+
+/-- Flattening a nested node concatenates its flattened children. -/
+theorem NestedOperations.toFlat_nested {F : Type} (name : String)
+    (ops : List (NestedOperations F)) :
+    (nested (name, ops)).toFlat = ops.flatMap toFlat := by
+  rw [toFlat, toFlatList_eq_flatMap]
+
+/--
+Implementation of `NestedOperations.toFlat` in compiled code. It flattens the children of a nested
+node with `List.flatMap`, which the compiler implements by the tail-recursive `List.flatMapTR`.
+-/
+def NestedOperations.toFlatTR {F : Type} : NestedOperations F → List (FlatOperation F)
+  | .single op => [op]
+  | .nested (_, lst) => lst.flatMap toFlatTR
+
+/-- Implementation of `NestedOperations.toFlatList` in compiled code. -/
+def NestedOperations.toFlatListTR {F : Type} (ops : List (NestedOperations F)) :
+    List (FlatOperation F) :=
+  ops.flatMap toFlatTR
+
+/-- The compiler replaces `NestedOperations.toFlat` by `NestedOperations.toFlatTR`. -/
+@[csimp]
+theorem NestedOperations.toFlat_eq_toFlatTR : @toFlat = @toFlatTR := by
+  funext F op
+  induction op using toFlat.induct
+    (motive_2 := fun ops => toFlatList ops = ops.flatMap toFlatTR) with
+  | case1 op => rw [toFlat, toFlatTR]
+  | case2 name ops ih => rw [toFlat, toFlatTR, ih]
+  | case3 => rw [toFlatList, List.flatMap_nil]
+  | case4 op ops ih ihs => rw [toFlatList, ih, ihs, List.flatMap_cons]
+
+/-- The compiler replaces `NestedOperations.toFlatList` by `NestedOperations.toFlatListTR`. -/
+@[csimp]
+theorem NestedOperations.toFlatList_eq_toFlatListTR : @toFlatList = @toFlatListTR := by
+  funext F ops
+  rw [toFlatList_eq_flatMap, toFlat_eq_toFlatTR, toFlatListTR]
 
 abbrev WitnessOperation (F : Type) := (m : ℕ) ×' WitgenIR F m
 
