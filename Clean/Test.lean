@@ -16,6 +16,7 @@ public import Clean.Backends.Circom.TestOptimize
 public import Clean.Utils.Test.TestSimplify
 public import Clean.Utils.Test.TestExpressionPolynomial
 public import Clean.Utils.Test.TestPrimes
+public import Clean.Utils.Test.TestKernelFlatten
 public import Clean.Examples.FibonacciVm.WitnessGenerationTest
 public import Clean.Examples.FemtoCairo.FlatAirTest
 public import Clean.Examples.OpcodeVm.WitnessGenerationTest
