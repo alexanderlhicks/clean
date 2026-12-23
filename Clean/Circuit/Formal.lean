@@ -211,6 +211,34 @@ theorem FormalCircuitBase.ComputableWitnesses.inline {main : Var Input F → Cir
       cases op <;> simp only [Condition.apply, Condition.implies] <;> tauto) n _)
     (h n x env env').1, fun hP => (h n x env env').2 (hx hP)⟩
 
+/-- The circuit `base` with its input read through `proj`. The result is a circuit over `Input'`
+whose `main` is `fun x => base.main (proj x)`. Its `localLength`, `output` and `exposedChannels`
+at `x` are those of `base` at `proj x`. Its `name`, `channelsWithGuarantees` and
+`channelsWithRequirements` are those of `base`. The hypothesis `h_proj` states that the prover
+evaluation of `x` determines the prover evaluation of `proj x`, so `ComputableWitnesses` holds for
+the result. -/
+def FormalCircuitBase.comap {Input' : TypeMap} [ProvableType Input']
+    (base : FormalCircuitBase F Input Output) (proj : Var Input' F → Var Input F)
+    (h_proj : ∀ (env env' : ProverEnvironment F) (x : Var Input' F),
+      eval env x = eval env' x → eval env (proj x) = eval env' (proj x)) :
+    FormalCircuitBase F Input' Output where
+  name := base.name
+  main x := base.main (proj x)
+  elaborated := {
+    localLength x := base.elaborated.localLength (proj x)
+    localLength_eq x := base.elaborated.localLength_eq (proj x)
+    output x := base.elaborated.output (proj x)
+    output_eq x := base.elaborated.output_eq (proj x)
+    subcircuitsConsistent x := base.elaborated.subcircuitsConsistent (proj x)
+    channelsWithGuarantees := base.elaborated.channelsWithGuarantees
+    channelsLawful x := base.elaborated.channelsLawful (proj x)
+  }
+  exposedChannels x := base.exposedChannels (proj x)
+  exposedChannels_eq x := base.exposedChannels_eq (proj x)
+  channelsWithRequirements := base.channelsWithRequirements
+  requirementsChannelsLawful x := base.requirementsChannelsLawful (proj x)
+  computableWitnesses _ x env env' := base.computableWitnesses.inline (h_proj env env' x)
+
 @[circuit_norm]
 def Soundness (F : Type) [FiniteField F] (main : Var Input F → Circuit F (Var Output F))
     [elaborated : ElaboratedCircuit F Input Output main]
