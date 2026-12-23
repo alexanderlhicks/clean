@@ -1916,8 +1916,6 @@ end Generic
 
 section TopLevelSoundness
 
-open TopLevelCircuit (resolveOutputVarsAux resolveOutputVars preparePlan)
-
 variable {p : ℕ} [Fact p.Prime]
 
 private theorem resolveOutputVarsAux_prefix (rawFlatOps : List (FlatOperation (F p)))
@@ -2158,7 +2156,7 @@ assuming **only** `top.PublicAssumptions pub` (no private-input assumption), whe
   `1 + nOutputs + nPubInputs .. nOutputs + nPubInputs + nPrvInputs`),
 - `cc.fieldPrime = p`, `cc.nOutputs = size Output`, `cc.nPubInputs = size PubInput`,
   and `cc.nPrvInputs = size PrvInput`. -/
-theorem TopLevelCircuit.soundness_r1cs
+theorem _root_.Clean.TopLevelCircuit.soundness_r1cs
     {PubInput PrvInput Output : TypeMap}
     [ProvableType PubInput] [ProvableType PrvInput] [ProvableType Output]
     (top : TopLevelCircuit (F p) PubInput PrvInput Output)
@@ -2279,7 +2277,7 @@ Given a `TopLevelCircuit` compiled at `.O0` to `cc` and any R1CS `cs'` proved `R
 `cc.constraints` on public signals `· ≤ cc.nOutputs + cc.nPubInputs`, any witness `w'`
 satisfying `cs'` yields a private input `prv` such that `top.Spec pub prv out` holds on
 the public signals read directly from `w'`, assuming only `top.PublicAssumptions pub`. -/
-theorem TopLevelCircuit.soundness_r1cs_renumberEquisat
+theorem _root_.Clean.TopLevelCircuit.soundness_r1cs_renumberEquisat
     {PubInput PrvInput Output : TypeMap}
     [ProvableType PubInput] [ProvableType PrvInput] [ProvableType Output]
     (top : TopLevelCircuit (F p) PubInput PrvInput Output)
@@ -2449,7 +2447,7 @@ assuming **only** `top.PublicAssumptions pub` (no private-input assumption):
   `1 + nOutputs .. nOutputs + nPubInputs`),
 - `cc.fieldPrime = p`, `cc.nOutputs = size Output`, `cc.nPubInputs = size PubInput`,
   and `cc.nPrvInputs = size PrvInput`. -/
-theorem TopLevelCircuit.soundness_r1cs_opt
+theorem _root_.Clean.TopLevelCircuit.soundness_r1cs_opt
     {PubInput PrvInput Output : TypeMap}
     [ProvableType PubInput] [ProvableType PrvInput] [ProvableType Output]
     (top : TopLevelCircuit (F p) PubInput PrvInput Output)
@@ -2511,7 +2509,7 @@ theorem TopLevelCircuit.soundness_r1cs_opt
     exact ⟨hfp.trans hp0, hout.trans hout0, hpub.trans hpub0, hprv.trans hprv0, hspec⟩
 
 /-- **End-to-end soundness of `TopLevelCircuit.compile` at any `OptLevel` (`O0`/`O1`/`O2`).** -/
-theorem TopLevelCircuit.soundness_compile_opt
+theorem _root_.Clean.TopLevelCircuit.soundness_compile_opt
     {PubInput PrvInput Output : TypeMap}
     [ProvableType PubInput] [ProvableType PrvInput] [ProvableType Output]
     (top : TopLevelCircuit (F p) PubInput PrvInput Output)

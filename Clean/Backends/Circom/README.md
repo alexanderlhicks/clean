@@ -11,7 +11,15 @@ Because the compiler itself is written in Lean, every output is built from the s
 
 - **Circom 2 ABI compatibility**: the emitted module exports the full witness-calculator interface (`init`, `witness`, `getWitness`, `setInputSignal`, ...), with runtime bounds checks on `setInputSignal` / `getWitness` and canonical mod-`p` input reduction, so it drops into the standard snarkjs flow without wrappers.
 - **Public & private inputs (`nPubInputs` / `nPrvInputs`)**: supports partitioning circuit inputs into public and private inputs in both WASM witness generation and JSON/binary `.r1cs`, following the standard Circom 2 signal layout (`0` = constant 1, outputs, public inputs, private inputs, remaining witnesses, intermediates).
-- **Soundness-enforcing `TopLevelCircuit` API**: `TopLevel.lean` defines `TopLevelCircuit F PubInput PrvInput Output` with an explicit `(PubInput, PrvInput)` boundary — `soundness` may only assume `PublicAssumptions` on `PubInput` (never on `PrvInput`), while honest-prover preconditions on private inputs belong in `ProverAssumptions`. Dot-notation methods (`top.compile`, `top.toWasm`, `top.toR1CS`, `top.toR1CSBin`, `top.toR1CSJson`) derive `fieldPrime`, `numWords`, `numInputs`, `numPrvInputs := size PrvInput`, and `outputVarIdx` directly from the Lean types and `ElaboratedCircuit`.
+- **Soundness-enforcing `TopLevelCircuit` API**: the core module
+  [`Clean/Circuit/TopLevel.lean`](../../Circuit/TopLevel.lean) defines
+  `Clean.TopLevelCircuit F PubInput PrvInput Output` with an explicit `(PubInput, PrvInput)`
+  boundary. Its `soundness` may assume `PublicAssumptions` on `PubInput` and nothing about
+  `PrvInput`, and honest-prover preconditions on private inputs belong in `ProverAssumptions`. This
+  backend's `TopLevel.lean` adds the dot-notation methods `top.compile`, `top.toWasm`, `top.toR1CS`,
+  `top.toR1CSBin` and `top.toR1CSJson`, which derive `fieldPrime`, `numWords`, `numInputs`,
+  `numPrvInputs := size PrvInput` and `outputVarIdx` directly from the Lean types and
+  `ElaboratedCircuit`.
 - **Scalable, memory-backed WASM lowering**: modeled after Circom's WASM witness generator, all signals and per-op let-steps live in WASM linear memory and large circuits are chunked across helper functions with a constant `2·numWords + 3` WASM locals and 0 parameters per function (tested on 16K 4-limb BN254 witnesses and full `SHA256.CompressBlock`).
 - **Certified R1CS `--O1` / `--O2` optimization & wire compaction**: symbolic product absorption and O(M) deduplication at `--O0`, certified linear elimination (`--O1`) and sparse Gaussian elimination with Markowitz pivot scoring (`--O2`), and certified wire compaction (`compactWires`) that keeps `.r1cs` Section 3 (`wire2label`) and the WASM `$getWitness` indirection table in sync — hitting exact Circom `--O2` constraint and wire parity on Poseidon1 (`213` constraints / `215` wires) and Poseidon2 (`240` constraints / `243` wires).
 - **Formally verified export soundness & completeness**: end-to-end Lean theorems (`R1CSSemantics.lean`, `R1CSSoundness.lean`) prove that any witness satisfying `CompiledConstraints.constraints` (at `--O0`/`--O1`/`--O2` with wire compaction) satisfies the `TopLevelCircuit`'s semantic `Spec` assuming only `PublicAssumptions`, and that pulling back an `.O0` witness through `wireToLabel` satisfies the compacted constraints.
@@ -24,7 +32,7 @@ Because the compiler itself is written in Lean, every output is built from the s
 Both backends share a single layout-planning and flattening pass over the circuit's operations:
 
 ```
-TopLevelCircuit (F p) PubInput PrvInput Output (TopLevel.lean)
+Clean.TopLevelCircuit (F p) PubInput PrvInput Output (Clean/Circuit/TopLevel.lean)
         │  derives p, numWords, numInputs, numPrvInputs = size PrvInput, outputVarIdx
         ▼
 Clean circuit operations (List (Operation F))   [optional: FormalCircuit.simplify]
@@ -38,7 +46,7 @@ List (FlatOperation F)
 
 | File                 | Role                                                                                              |
 | -------------------- | ------------------------------------------------------------------------------------------------- |
-| `TopLevel.lean`      | `TopLevelCircuit` boundary, dot-notation compilation API, and `of*` gadget wrappers               |
+| `TopLevel.lean` | `top.compile` API on `TopLevelCircuit`, `TopLevelOptions`, `CompiledCircuit` |
 | `Compile.lean`       | Shared layout planner, absorbing quadratic lowering, memory-backed chunked WASM codegen, ABI      |
 | `Ast.lean`           | Typed WASM AST (instructions, functions, modules)                                                 |
 | `Binary.lean`        | LEB128/binary encoding of the AST into a `.wasm` byte array, with validation errors               |
@@ -144,7 +152,7 @@ End-to-end examples (including `wasm-validate`, `snarkjs wtns check`, BLS12-381,
 
 ## API
 
-### `TopLevelCircuit` (`Clean.Backends.Circom.TopLevel`)
+### `TopLevelCircuit` (`Clean.Circuit.TopLevel`, `Clean.Backends.Circom.TopLevel`)
 
 ```lean
 structure TopLevelOptions where
@@ -164,7 +172,8 @@ Dot-notation compilation methods on `top : TopLevelCircuit (F p) PubInput PrvInp
 
 Distinct witness-variable outputs are reused directly with zero overhead; if a circuit returns a constant, compound expression, pass-through input, or duplicate variable, `TopLevel.lean` automatically materializes a fresh equality-constrained output witness.
 
-Convenience wrappers in `namespace Backends.Circom.TopLevelCircuit` (handy for tests or wrapping existing gadgets):
+Convenience wrappers in `namespace Clean.TopLevelCircuit`, defined in `Clean.Circuit.TopLevel`
+(handy for tests or wrapping existing gadgets):
 
 - `TopLevelCircuit.ofPublic` / `ofPrivate` / `ofSplit` — wrap `FormalCircuit`
 - `TopLevelCircuit.ofGeneralPublic` / `ofGeneralPrivate` / `ofGeneralSplit` — wrap `GeneralFormalCircuit` (preserving `ProverAssumptions`, requiring `Assumptions` to depend only on `Pub` and not `Prv` or `ProverData`)

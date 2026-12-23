@@ -7,7 +7,8 @@ public import Clean.Circuit.Formal
 /-!
 # Tests for `FormalCircuitBase.comap`
 
-This module imports the definition of `FormalCircuitBase.comap`. It checks that the data of
+This module tests `FormalCircuitBase.comap` from outside `Clean.Circuit.Formal`, so its `rfl`
+proofs fail if the body of `comap` is not exposed. It checks that the data of
 `base.comap proj h` reduce by `rfl` to the data of `base`. Fields that depend on the input are
 compared at the projected input.
 -/
