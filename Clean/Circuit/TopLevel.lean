@@ -5,22 +5,24 @@ public import Clean.Circuit.Formal
 /-!
 # Closed top-level circuits
 
-A `TopLevelCircuit` is a circuit whose input splits into a public part and a private part. Its
-soundness may assume `PublicAssumptions` on the public part only. The `of*` constructors build one
-from a `FormalCircuit`, a `GeneralFormalCircuit` or a `FormalAssertion`.
+A `TopLevelCircuit` is a closed circuit: no parent circuit supplies its input, and the whole input
+is a public part and a private part. Its soundness may assume `PublicAssumptions` on the public
+part only. The `of*` constructors build one from a `FormalCircuit`, a `GeneralFormalCircuit` or a
+`FormalAssertion`.
 -/
 
 @[expose] public section
 
 namespace Clean
 
-/-- A closed Circom/R1CS circuit with an explicit `(PubInput, PrvInput)` boundary.
-    Soundness may only assume `PublicAssumptions` on `PubInput` (never `PrvInput`);
-    honest-prover preconditions on private inputs belong in `ProverAssumptions`.
+/-- A closed circuit, that is, a circuit that takes no input from a parent circuit. Its input is
+    a pair of a public input of type `PubInput` and a private input of type `PrvInput`.
+    Soundness assumes `PublicAssumptions` on the public input and nothing about the private
+    input. Completeness also assumes `ProverAssumptions`, which may constrain both inputs.
 
-    Uses the canonical `ProvablePair.instance` directly so
-    `size (ProvablePair PubInput PrvInput) = size PubInput + size PrvInput` and
-    the `Pub ++ Prv` wire layout hold definitionally. -/
+    The input type is `ProvablePair PubInput PrvInput` with its canonical instance, so
+    `size (ProvablePair PubInput PrvInput) = size PubInput + size PrvInput` holds definitionally
+    and the elements of the public input come before those of the private input. -/
 structure TopLevelCircuit (F : Type) [FiniteField F]
     (PubInput PrvInput Output : TypeMap)
     [ProvableType PubInput] [ProvableType PrvInput] [ProvableType Output]
@@ -42,12 +44,16 @@ structure TopLevelCircuit (F : Type) [FiniteField F]
 
 namespace TopLevelCircuit
 
-/-! ## Convenience constructors for wrapping existing gadgets
+/-! ## Constructors from existing gadgets
 
-The idiomatic way to build a top-level Circom circuit is to define a
-`TopLevelCircuit` directly. The `of*` constructors below are lightweight helpers
-for wrapping existing `FormalCircuit`, `GeneralFormalCircuit`, and
-`FormalAssertion` gadgets (e.g. in tests or all-public benchmarks). -/
+A user can define a `TopLevelCircuit` directly, or wrap an existing `FormalCircuit`,
+`GeneralFormalCircuit` or `FormalAssertion` with the `of*` constructors below. The `Public` and
+`Private` constructors use the whole gadget input as the public or the private input, with `unit`
+as the other part. The `Split` constructors take a gadget whose input type is
+`ProvablePair Pub Prv`. Every constructor except `ofPublic` and `ofAssertionPublic` takes a
+hypothesis `hAssump`, because soundness may assume nothing beyond `PublicAssumptions`. In the
+`Private` constructors it states that the gadget's `Assumptions` hold unconditionally. In the
+others it states that they follow from `PublicAssumptions`. -/
 
 /-! ### `FormalCircuit` constructors -/
 

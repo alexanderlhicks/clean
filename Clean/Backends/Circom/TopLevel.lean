@@ -1,15 +1,19 @@
-/-
-Top-level Circom / R1CS circuits (`TopLevelCircuit`) with an explicit
-`(PubInput, PrvInput)` boundary separating verifier-checked `PublicAssumptions`
-from completeness-only `ProverAssumptions`, deriving signal layout and compilation
-parameters statically from the circuit types.
--/
 module
 
 public import Clean.Circuit.TopLevel
 public import Clean.Backends.Circom.Compile
 public import Clean.Backends.Circom.R1CS
 public import Std.Data.HashMap
+
+/-!
+# Circom compilation of top-level circuits
+
+Compilation of a `Clean.TopLevelCircuit` to Circom artifacts: a WASM witness generator, the binary
+`.r1cs` file and the extracted R1CS constraints. The compilation functions live in the namespace
+`Clean.TopLevelCircuit`, so they apply by dot notation, as in `top.compile`. The types of the
+circuit fix the signal layout and the compilation parameters, and `TopLevelOptions` holds the input
+names and the optimization level.
+-/
 
 open Clean
 
