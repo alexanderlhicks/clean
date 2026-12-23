@@ -7,8 +7,9 @@ public import Clean.Circuit.Formal
 /-!
 # Tests for `FormalCircuitBase.comap`
 
-Checks, in a module that imports the definition, that the data of `base.comap proj h` reduce
-by `rfl` to the data of `base` at the projected input.
+This module imports the definition of `FormalCircuitBase.comap`. It checks that the data of
+`base.comap proj h` reduce by `rfl` to the data of `base`. Fields that depend on the input are
+compared at the projected input.
 -/
 
 open Clean
@@ -23,7 +24,10 @@ example (base : FormalCircuitBase F Input Output) (proj : Var Input' F → Var I
     (base.comap proj h).main x = base.main (proj x) ∧
       (base.comap proj h).localLength x = base.localLength (proj x) ∧
       (base.comap proj h).output x n = base.output (proj x) n ∧
-      (base.comap proj h).name = base.name :=
-  ⟨rfl, rfl, rfl, rfl⟩
+      (base.comap proj h).name = base.name ∧
+      (base.comap proj h).exposedChannels x n = base.exposedChannels (proj x) n ∧
+      (base.comap proj h).channelsWithGuarantees = base.channelsWithGuarantees ∧
+      (base.comap proj h).channelsWithRequirements = base.channelsWithRequirements :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end
