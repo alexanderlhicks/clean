@@ -1,6 +1,7 @@
 module
 
 public import Clean.Circuit.Formal
+public import Clean.Circuit.TopLevel
 public import Clean.Circuit.Foundations
 public import Clean.Circuit.LookupCircuit
 public import Clean.Circuit.Explicit

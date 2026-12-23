@@ -6,7 +6,7 @@ parameters statically from the circuit types.
 -/
 module
 
-public import Clean.Circuit.Formal
+public import Clean.Circuit.TopLevel
 public import Clean.Backends.Circom.Compile
 public import Clean.Backends.Circom.R1CS
 public import Std.Data.HashMap
@@ -43,34 +43,6 @@ structure CompiledCircuit (F : Type) where
     JSON on demand (memoized on first call). -/
 def CompiledCircuit.toR1CSJson {F : Type} (c : CompiledCircuit F) : String :=
   c.r1csJsonThunk.get
-
-/-- A closed Circom/R1CS circuit with an explicit `(PubInput, PrvInput)` boundary.
-    Soundness may only assume `PublicAssumptions` on `PubInput` (never `PrvInput`);
-    honest-prover preconditions on private inputs belong in `ProverAssumptions`.
-
-    Uses the canonical `ProvablePair.instance` directly so
-    `size (ProvablePair PubInput PrvInput) = size PubInput + size PrvInput` and
-    the `Pub ++ Prv` wire layout hold definitionally. -/
-structure TopLevelCircuit (F : Type) [FiniteField F]
-    (PubInput PrvInput Output : TypeMap)
-    [ProvableType PubInput] [ProvableType PrvInput] [ProvableType Output]
-    extends base : FormalCircuitBase F (ProvablePair PubInput PrvInput) Output where
-  /-- Verifier-checked preconditions on PUBLIC inputs only. -/
-  PublicAssumptions : PubInput F → Prop := fun _ => True
-  /-- Honest-prover preconditions (completeness only; may constrain `PrvInput`). -/
-  ProverAssumptions : PubInput F → PrvInput F → Prop := fun _ _ => True
-  /-- Semantic relation proved by soundness (cannot assume anything about `prv`). -/
-  Spec : PubInput F → PrvInput F → Output F → Prop
-  soundness :
-    GeneralFormalCircuit.Soundness F base.main
-      (fun (pub, _) _ => PublicAssumptions pub)
-      (fun (pub, prv) out _ => Spec pub prv out)
-  completeness :
-    GeneralFormalCircuit.Completeness F base.main
-      (fun (pub, prv) _ _ => PublicAssumptions pub ∧ ProverAssumptions pub prv)
-      (fun _ _ _ => True)
-
-namespace TopLevelCircuit
 
 /-! ## Output resolution and compilation -/
 
@@ -115,6 +87,12 @@ namespace TopLevelCircuit
       | _ => w) 0
   let totalVars := numInputs + witnessTotal
   resolveOutputVarsAux flatOps numInputs totalVars totalVars {} [] [] outExprs
+
+end Backends.Circom
+
+namespace Clean.TopLevelCircuit
+
+open Backends.Circom
 
 section Compile
 
@@ -210,225 +188,4 @@ def toR1CSJson (top : TopLevelCircuit (F p) PubInput PrvInput Output)
 
 end Compile
 
-/-! ## Convenience constructors for wrapping existing gadgets
-
-The idiomatic way to build a top-level Circom circuit is to define a
-`TopLevelCircuit` directly. The `of*` constructors below are lightweight helpers
-for wrapping existing `FormalCircuit`, `GeneralFormalCircuit`, and
-`FormalAssertion` gadgets (e.g. in tests or all-public benchmarks). -/
-
-/-! ### `FormalCircuit` constructors -/
-
-/-- Wrap a `FormalCircuit` with all inputs public (`PublicAssumptions := c.Assumptions`). -/
-def ofPublic {F : Type} [FiniteField F] {Input Output : TypeMap}
-    [ProvableType Input] [ProvableType Output]
-    (c : FormalCircuit F Input Output) :
-    TopLevelCircuit F Input unit Output where
-  base := c.base.comap (fun x => x.1) fun env env' x h => by
-    simp_all only [circuit_norm, Prod.mk.injEq]
-  PublicAssumptions := c.Assumptions
-  Spec := fun pub _ out => c.Spec pub out
-  soundness := by
-    intro offset env input_var ⟨pub, u⟩ h_eval h_pub h_holds
-    rw [CircuitType.eval_var_provablePair, Prod.mk.injEq] at h_eval
-    obtain ⟨h_eval_pub, -⟩ := h_eval
-    exact c.soundness offset env input_var.1 pub h_eval_pub h_pub h_holds
-  completeness := by
-    intro offset env input_var h_env ⟨pub, u⟩ h_eval ⟨h_pub, _⟩
-    rw [CircuitType.eval_var_provablePair_prover, Prod.mk.injEq] at h_eval
-    obtain ⟨h_eval_pub, -⟩ := h_eval
-    exact ⟨c.completeness offset env input_var.1 h_env pub h_eval_pub h_pub, trivial⟩
-
-/-- Wrap a `FormalCircuit` with all inputs private. Requires proving that `c.Assumptions`
-    holds unconditionally on private inputs (since the verifier cannot check them). -/
-def ofPrivate {F : Type} [FiniteField F] {Input Output : TypeMap}
-    [ProvableType Input] [ProvableType Output]
-    (c : FormalCircuit F Input Output)
-    (hAssump : ∀ prv, c.Assumptions prv := by intros; trivial) :
-    TopLevelCircuit F unit Input Output where
-  base := c.base.comap (fun x => x.2) fun env env' x h => by
-    simp_all only [circuit_norm, Prod.mk.injEq]
-  Spec := fun _ prv out => c.Spec prv out
-  soundness := by
-    intro offset env input_var ⟨u, prv⟩ h_eval _ h_holds
-    rw [CircuitType.eval_var_provablePair, Prod.mk.injEq] at h_eval
-    obtain ⟨-, h_eval_prv⟩ := h_eval
-    exact c.soundness offset env input_var.2 prv h_eval_prv (hAssump prv) h_holds
-  completeness := by
-    intro offset env input_var h_env ⟨u, prv⟩ h_eval _
-    rw [CircuitType.eval_var_provablePair_prover, Prod.mk.injEq] at h_eval
-    obtain ⟨-, h_eval_prv⟩ := h_eval
-    exact ⟨c.completeness offset env input_var.2 h_env prv h_eval_prv (hAssump prv), trivial⟩
-
-/-- Wrap a `FormalCircuit` over `ProvablePair Pub Prv`. Requires showing that
-    `c.Assumptions` follows from `PublicAssumptions` on `Pub` alone. -/
-def ofSplit {F : Type} [FiniteField F] {Pub Prv Output : TypeMap}
-    [ProvableType Pub] [ProvableType Prv] [ProvableType Output]
-    (c : FormalCircuit F (ProvablePair Pub Prv) Output)
-    (PublicAssumptions : Pub F → Prop := fun _ => True)
-    (hAssump : ∀ pub prv, PublicAssumptions pub → c.Assumptions (pub, prv) := by intros; trivial) :
-    TopLevelCircuit F Pub Prv Output where
-  base := c.base
-  PublicAssumptions := PublicAssumptions
-  Spec := fun pub prv out => c.Spec (pub, prv) out
-  soundness := by
-    intro offset env input_var ⟨pub, prv⟩ h_eval h_pub h_holds
-    exact c.soundness offset env input_var (pub, prv) h_eval (hAssump pub prv h_pub) h_holds
-  completeness := by
-    intro offset env input_var h_env ⟨pub, prv⟩ h_eval ⟨h_pub, _⟩
-    exact ⟨c.completeness offset env input_var h_env (pub, prv) h_eval (hAssump pub prv h_pub),
-      trivial⟩
-
-/-! ### `GeneralFormalCircuit` constructors -/
-
-/-- Wrap a `GeneralFormalCircuit` with all inputs public, preserving `c.ProverAssumptions`
-    in `ProverAssumptions`. Requires showing that `c.Assumptions` depends only on `Pub`
-    (not on `ProverData`). -/
-def ofGeneralPublic {F : Type} [FiniteField F] {Input Output : TypeMap}
-    [ProvableType Input] [ProvableType Output]
-    (c : GeneralFormalCircuit F Input Output)
-    (PublicAssumptions : Input F → Prop := fun _ => True)
-    (hAssump : ∀ pub data, PublicAssumptions pub → c.Assumptions pub data := by intros; trivial) :
-    TopLevelCircuit F Input unit Output where
-  base := c.base.comap (fun x => x.1) fun env env' x h => by
-    simp_all only [circuit_norm, Prod.mk.injEq]
-  PublicAssumptions := PublicAssumptions
-  ProverAssumptions := fun pub _ => ∀ data hint, c.ProverAssumptions pub data hint
-  Spec := fun pub _ out => ∃ data, c.Spec pub out data
-  soundness := by
-    intro offset env input_var ⟨pub, u⟩ h_eval h_pub h_holds
-    rw [CircuitType.eval_var_provablePair, Prod.mk.injEq] at h_eval
-    obtain ⟨h_eval_pub, -⟩ := h_eval
-    have ⟨h_spec, h_req⟩ :=
-      c.soundness offset env input_var.1 pub h_eval_pub (hAssump pub env.data h_pub) h_holds
-    exact ⟨⟨env.data, h_spec⟩, h_req⟩
-  completeness := by
-    intro offset env input_var h_env ⟨pub, u⟩ h_eval ⟨_, h_prover⟩
-    rw [CircuitType.eval_var_provablePair_prover, Prod.mk.injEq] at h_eval
-    obtain ⟨h_eval_pub, -⟩ := h_eval
-    have ⟨h_comp, _⟩ :=
-      c.completeness offset env input_var.1 h_env pub h_eval_pub (h_prover env.data env.hint)
-    exact ⟨h_comp, trivial⟩
-
-/-- Wrap a `GeneralFormalCircuit` with all inputs private, preserving `c.ProverAssumptions`
-    in `ProverAssumptions`. Requires showing that `c.Assumptions` holds unconditionally
-    (without assuming anything on `Prv` or `ProverData`). -/
-def ofGeneralPrivate {F : Type} [FiniteField F] {Input Output : TypeMap}
-    [ProvableType Input] [ProvableType Output]
-    (c : GeneralFormalCircuit F Input Output)
-    (hAssump : ∀ prv data, c.Assumptions prv data := by intros; trivial) :
-    TopLevelCircuit F unit Input Output where
-  base := c.base.comap (fun x => x.2) fun env env' x h => by
-    simp_all only [circuit_norm, Prod.mk.injEq]
-  ProverAssumptions := fun _ prv => ∀ data hint, c.ProverAssumptions prv data hint
-  Spec := fun _ prv out => ∃ data, c.Spec prv out data
-  soundness := by
-    intro offset env input_var ⟨u, prv⟩ h_eval _ h_holds
-    rw [CircuitType.eval_var_provablePair, Prod.mk.injEq] at h_eval
-    obtain ⟨-, h_eval_prv⟩ := h_eval
-    have ⟨h_spec, h_req⟩ :=
-      c.soundness offset env input_var.2 prv h_eval_prv (hAssump prv env.data) h_holds
-    exact ⟨⟨env.data, h_spec⟩, h_req⟩
-  completeness := by
-    intro offset env input_var h_env ⟨u, prv⟩ h_eval ⟨_, h_prover⟩
-    rw [CircuitType.eval_var_provablePair_prover, Prod.mk.injEq] at h_eval
-    obtain ⟨-, h_eval_prv⟩ := h_eval
-    have ⟨h_comp, _⟩ :=
-      c.completeness offset env input_var.2 h_env prv h_eval_prv (h_prover env.data env.hint)
-    exact ⟨h_comp, trivial⟩
-
-/-- Wrap a `GeneralFormalCircuit` over `ProvablePair Pub Prv`, preserving
-    `c.ProverAssumptions` in `ProverAssumptions`. Requires showing that `c.Assumptions`
-    depends only on `Pub` (not on `Prv` or `ProverData`). -/
-def ofGeneralSplit {F : Type} [FiniteField F] {Pub Prv Output : TypeMap}
-    [ProvableType Pub] [ProvableType Prv] [ProvableType Output]
-    (c : GeneralFormalCircuit F (ProvablePair Pub Prv) Output)
-    (PublicAssumptions : Pub F → Prop := fun _ => True)
-    (hAssump : ∀ pub prv data, PublicAssumptions pub → c.Assumptions (pub, prv) data := by
-      intros; trivial) :
-    TopLevelCircuit F Pub Prv Output where
-  base := c.base
-  PublicAssumptions := PublicAssumptions
-  ProverAssumptions := fun pub prv => ∀ data hint, c.ProverAssumptions (pub, prv) data hint
-  Spec := fun pub prv out => ∃ data, c.Spec (pub, prv) out data
-  soundness := by
-    intro offset env input_var ⟨pub, prv⟩ h_eval h_pub h_holds
-    have ⟨h_spec, h_req⟩ :=
-      c.soundness offset env input_var (pub, prv) h_eval (hAssump pub prv env.data h_pub) h_holds
-    exact ⟨⟨env.data, h_spec⟩, h_req⟩
-  completeness := by
-    intro offset env input_var h_env ⟨pub, prv⟩ h_eval ⟨_, h_prover⟩
-    have ⟨h_comp, _⟩ :=
-      c.completeness offset env input_var h_env (pub, prv) h_eval (h_prover env.data env.hint)
-    exact ⟨h_comp, trivial⟩
-
-/-! ### `FormalAssertion` constructors -/
-
-/-- Wrap a `FormalAssertion` with all inputs public (`Output := unit`,
-    `ProverAssumptions` includes `c.Spec`). -/
-def ofAssertionPublic {F : Type} [FiniteField F] {Input : TypeMap} [ProvableType Input]
-    (c : FormalAssertion F Input) :
-    TopLevelCircuit F Input unit unit where
-  base := c.base.comap (fun x => x.1) fun env env' x h => by
-    simp_all only [circuit_norm, Prod.mk.injEq]
-  PublicAssumptions := c.Assumptions
-  ProverAssumptions := fun pub _ => c.Spec pub
-  Spec := fun pub _ _ => c.Spec pub
-  soundness := by
-    intro offset env input_var ⟨pub, u⟩ h_eval h_pub h_holds
-    rw [CircuitType.eval_var_provablePair, Prod.mk.injEq] at h_eval
-    obtain ⟨h_eval_pub, -⟩ := h_eval
-    exact c.soundness offset env input_var.1 pub h_eval_pub h_pub h_holds
-  completeness := by
-    intro offset env input_var h_env ⟨pub, u⟩ h_eval ⟨h_pub, h_spec⟩
-    rw [CircuitType.eval_var_provablePair_prover, Prod.mk.injEq] at h_eval
-    obtain ⟨h_eval_pub, -⟩ := h_eval
-    exact ⟨c.completeness offset env input_var.1 h_env pub h_eval_pub h_pub h_spec, trivial⟩
-
-/-- Wrap a `FormalAssertion` with all inputs private (`Output := unit`,
-    `ProverAssumptions` includes `c.Spec`). Requires proving `c.Assumptions`
-    unconditionally on private inputs. -/
-def ofAssertionPrivate {F : Type} [FiniteField F] {Input : TypeMap} [ProvableType Input]
-    (c : FormalAssertion F Input)
-    (hAssump : ∀ prv, c.Assumptions prv := by intros; trivial) :
-    TopLevelCircuit F unit Input unit where
-  base := c.base.comap (fun x => x.2) fun env env' x h => by
-    simp_all only [circuit_norm, Prod.mk.injEq]
-  ProverAssumptions := fun _ prv => c.Spec prv
-  Spec := fun _ prv _ => c.Spec prv
-  soundness := by
-    intro offset env input_var ⟨u, prv⟩ h_eval _ h_holds
-    rw [CircuitType.eval_var_provablePair, Prod.mk.injEq] at h_eval
-    obtain ⟨-, h_eval_prv⟩ := h_eval
-    exact c.soundness offset env input_var.2 prv h_eval_prv (hAssump prv) h_holds
-  completeness := by
-    intro offset env input_var h_env ⟨u, prv⟩ h_eval ⟨_, h_spec⟩
-    rw [CircuitType.eval_var_provablePair_prover, Prod.mk.injEq] at h_eval
-    obtain ⟨-, h_eval_prv⟩ := h_eval
-    exact ⟨c.completeness offset env input_var.2 h_env prv h_eval_prv (hAssump prv) h_spec,
-      trivial⟩
-
-/-- Wrap a `FormalAssertion` over `ProvablePair Pub Prv` (`Output := unit`,
-    `ProverAssumptions` includes `c.Spec`). Requires showing that `c.Assumptions`
-    follows from `PublicAssumptions` on `Pub` alone. -/
-def ofAssertionSplit {F : Type} [FiniteField F] {Pub Prv : TypeMap}
-    [ProvableType Pub] [ProvableType Prv]
-    (c : FormalAssertion F (ProvablePair Pub Prv))
-    (PublicAssumptions : Pub F → Prop := fun _ => True)
-    (hAssump : ∀ pub prv, PublicAssumptions pub → c.Assumptions (pub, prv) := by intros; trivial) :
-    TopLevelCircuit F Pub Prv unit where
-  base := c.base
-  PublicAssumptions := PublicAssumptions
-  ProverAssumptions := fun pub prv => c.Spec (pub, prv)
-  Spec := fun pub prv _ => c.Spec (pub, prv)
-  soundness := by
-    intro offset env input_var ⟨pub, prv⟩ h_eval h_pub h_holds
-    exact c.soundness offset env input_var (pub, prv) h_eval (hAssump pub prv h_pub) h_holds
-  completeness := by
-    intro offset env input_var h_env ⟨pub, prv⟩ h_eval ⟨h_pub, h_spec⟩
-    exact ⟨c.completeness offset env input_var h_env (pub, prv) h_eval (hAssump pub prv h_pub)
-      h_spec, trivial⟩
-
-end TopLevelCircuit
-
-end Backends.Circom
+end Clean.TopLevelCircuit
