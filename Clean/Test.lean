@@ -9,6 +9,7 @@ public import Clean.Utils.Test.TestElaborateCircuit
 public import Clean.Utils.Test.TestCircuitStructDeriving
 public import Clean.Utils.Test.TestMixedCircuitType
 public import Clean.Utils.Test.TestComputableWitnesses
+public import Clean.Utils.Test.TestFormalCircuitComap
 public import Clean.Backends.Circom.TestWasmCompile
 public import Clean.Backends.Circom.TestWasmSemantics
 public import Clean.Backends.Circom.TestR1CSSoundness

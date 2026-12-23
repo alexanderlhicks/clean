@@ -746,21 +746,6 @@ theorem FormalCircuitBase.eval_output_congr_struct {Input Output : TypeMap} [Cir
   rw [← ProvableStruct.Clean.eval_eq_eval, ← ProvableStruct.Clean.eval_eq_eval]
   exact circuit.eval_output_congr h_agrees input_eq
 
-/-- The obligation of a circuit that is called inline (not as a subcircuit) on `x`: its
-operations satisfy the caller's obligation under a premise `P` of the caller that determines `x`,
-and its output is determined by `x` and its witnesses. -/
-theorem FormalCircuitBase.ComputableWitnesses.inline {main : Var Input F → Circuit F (Var Output F)}
-    (h : ComputableWitnesses main) {P : Prop} {x : Var Input F} {n : ℕ}
-    {env env' : ProverEnvironment F} (hx : P → eval env x = eval env' x) :
-    (main x |>.operations n |>.forAll n {
-      witness n _ compute := P → env.AgreesBelow n env' → compute.eval env = compute.eval env'
-      subcircuit n _ subcircuit := P → subcircuit.ComputableWitnesses n env env' }) ∧
-    (P → ProverEnvironment.OnlyAccessedBelow (n + (main x).localLength n)
-      (fun env => eval env ((main x).output n)) env env') :=
-  ⟨Operations.forAll_implies n (Operations.forAll_of_forall (fun _ op => by
-      cases op <;> simp only [Condition.apply, Condition.implies] <;> tauto) n _)
-    (h n x env env').1, fun hP => (h n x env env').2 (hx hP)⟩
-
 -- Simplification lemmas for toSubcircuit channelsWithGuarantees and channelsWithRequirements
 
 @[circuit_norm]

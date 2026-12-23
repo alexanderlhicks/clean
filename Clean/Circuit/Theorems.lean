@@ -405,24 +405,6 @@ theorem forAll_implies {c c' : Clean.Condition F} (n : ℕ) {ops : List (FlatOpe
 end FlatOperation
 
 namespace Operations
-theorem forAll_implies {c c' : Condition F} (n : ℕ) {ops : Operations F} :
-    (forAll n (c.implies c') ops) → (forAll n c ops → forAll n c' ops) := by
-  simp only [Condition.implies]
-  intro h
-  induction ops generalizing n with
-  | nil => simp [forAll_empty]
-  | cons op ops ih =>
-    specialize ih (n + op.localLength)
-    cases op <;> simp_all [forAll_cons, Condition.apply]
-
-theorem forAll_of_forall {c : Condition F} (h : ∀ n op, c.apply n op) (n : ℕ) (ops : Operations F) :
-    forAll n c ops := by
-  induction ops generalizing n with
-  | nil => simp [forAll_empty]
-  | cons op ops ih =>
-    have := h n op
-    cases op <;> simp_all [forAll_cons, Condition.apply]
-
 lemma forAll_toFlat_iff (n : ℕ) (condition : Condition F) (ops : Operations F) :
     FlatOperation.forAll n condition ops.toFlat ↔ ops.forAllFlat n condition := by
   induction ops using Operations.induct generalizing n with
