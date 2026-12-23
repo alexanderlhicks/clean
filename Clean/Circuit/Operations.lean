@@ -71,7 +71,10 @@ def NestedOperations.toFlatListTR {F : Type} (ops : List (NestedOperations F)) :
     List (FlatOperation F) :=
   ops.flatMap toFlatTR
 
-/-- The compiler replaces `NestedOperations.toFlat` by `NestedOperations.toFlatTR`. -/
+/--
+`NestedOperations.toFlat` equals `NestedOperations.toFlatTR`. As a `@[csimp]` lemma, it makes
+compiled code use `NestedOperations.toFlatTR` for `NestedOperations.toFlat`.
+-/
 @[csimp]
 theorem NestedOperations.toFlat_eq_toFlatTR : @toFlat = @toFlatTR := by
   funext F op
@@ -82,7 +85,10 @@ theorem NestedOperations.toFlat_eq_toFlatTR : @toFlat = @toFlatTR := by
   | case3 => rw [toFlatList, List.flatMap_nil]
   | case4 op ops ih ihs => rw [toFlatList, ih, ihs, List.flatMap_cons]
 
-/-- The compiler replaces `NestedOperations.toFlatList` by `NestedOperations.toFlatListTR`. -/
+/--
+`NestedOperations.toFlatList` equals `NestedOperations.toFlatListTR`. As a `@[csimp]` lemma, it
+makes compiled code use `NestedOperations.toFlatListTR` for `NestedOperations.toFlatList`.
+-/
 @[csimp]
 theorem NestedOperations.toFlatList_eq_toFlatListTR : @toFlatList = @toFlatListTR := by
   funext F ops
