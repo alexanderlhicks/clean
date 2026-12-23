@@ -206,10 +206,11 @@ theorem FormalCircuitBase.ComputableWitnesses.inline {main : Var Input F → Cir
       witness n _ compute := P → env.AgreesBelow n env' → compute.eval env = compute.eval env'
       subcircuit n _ subcircuit := P → subcircuit.ComputableWitnesses n env env' }) ∧
     (P → ProverEnvironment.OnlyAccessedBelow (n + (main x).localLength n)
-      (fun env => eval env ((main x).output n)) env env') :=
-  ⟨Operations.forAll_implies n (Operations.forAll_of_forall (fun _ op => by
+      (fun env => eval env ((main x).output n)) env env') := by
+  obtain ⟨h_ops, h_out⟩ := h n x env env'
+  exact ⟨Operations.forAll_implies n (Operations.forAll_of_forall (fun _ op => by
       cases op <;> simp only [Condition.apply, Condition.implies] <;> tauto) n _)
-    (h n x env env').1, fun hP => (h n x env env').2 (hx hP)⟩
+    h_ops, fun hP => h_out (hx hP)⟩
 
 /-- The circuit `base` with its input read through `proj`. The result is a circuit over `Input'`
 whose `main` is `fun x => base.main (proj x)`. Its `localLength`, `output` and `exposedChannels`
