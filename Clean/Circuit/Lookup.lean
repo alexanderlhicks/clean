@@ -10,6 +10,26 @@ variable {F : Type} {α : Type} {n : ℕ}
 variable {Row : TypeMap} [ProvableType Row]
 
 /--
+`StaticRows α Contains` lists the rows of a fixed table, `row i` for each `i : Fin length`. It also
+records that `Contains` is membership in these rows.
+-/
+structure StaticRows (α : Type) (Contains : Array α → α → Prop) where
+  /-- The number of rows of the table. -/
+  length : ℕ
+  /-- `row i` is the row of the table at index `i`. -/
+  row : Fin length → α
+  /-- `Contains` holds exactly for the listed rows, whatever the table contents in the prover data
+  are. -/
+  contains_iff : ∀ table entry, Contains table entry ↔ ∃ i, entry = row i
+
+/-- For static rows `rows`, `(some rows).isSome` is `true`. The lemma applies only to options of
+static rows, so `circuit_norm` does not rewrite `isSome` of other options. -/
+@[circuit_norm]
+theorem StaticRows.isSome_some {α : Type} {Contains : Array α → α → Prop}
+    (rows : StaticRows α Contains) : (some rows).isSome = true :=
+  rfl
+
+/--
 `Table` models a lookup table, by letting you specify a defining property `Contains`
 that all rows in the table must satisfy.
 
@@ -21,6 +41,8 @@ them in a circuit, yielding spurious correctness proofs. To avoid this, it is en
 tables via auxiliary constructions like `StaticTable` or `LookupCircuit`, which guarantee the table
 can be instantiated into a concrete table of field elements, such that `Contains` can be proved to hold
 for every row.
+
+A table built with `Table.fromStatic` also lists its rows in `staticRows`.
 -/
 structure Table (F : Type) (Row : TypeMap) [ProvableType Row] where
   name : String
@@ -42,6 +64,10 @@ structure Table (F : Type) (Row : TypeMap) [ProvableType Row] where
   implied_by_completeness : ∀ table row, Completeness table row → Contains table row
     := by intros; assumption
 
+  /-- `some rows` lists the rows of a fixed table, and `Contains` is membership in them.
+  `none` means that the table does not list its rows. -/
+  staticRows : Option (StaticRows (Row F) Contains) := none
+
 /--
 `RawTable` replaces the custom `Row` type with plain vector-valued entries, which
 simplifies definitions and arguments in the core framework.
@@ -56,6 +82,44 @@ structure RawTable (F : Type) where
   Completeness : Array (Vector F arity) → Vector F arity → Prop
   imply_soundness : ∀ table row, Contains table row → Soundness table row
   implied_by_completeness : ∀ table row, Completeness table row → Contains table row
+  /-- `some rows` lists the rows of a fixed table, and `Contains` is membership in them.
+  `none` means that the table does not list its rows. -/
+  staticRows : Option (StaticRows (Vector F arity) Contains) := none
+
+/-- Two table literals with the same `name` and without static rows are equal if their `Contains`,
+`Soundness` and `Completeness` are equal. With this lemma `simp` rewrites these predicates in such
+a literal. -/
+@[congr]
+theorem Table.mk_none_congr (name : String)
+    {Contains Contains' Soundness Soundness' Completeness Completeness' :
+      Array (Row F) → Row F → Prop}
+    (imply_soundness : ∀ table row, Contains table row → Soundness table row)
+    (implied_by_completeness : ∀ table row, Completeness table row → Contains table row)
+    (hC : Contains = Contains') (hS : Soundness = Soundness')
+    (hCo : Completeness = Completeness') :
+    Table.mk name Contains Soundness Completeness imply_soundness implied_by_completeness none =
+      Table.mk name Contains' Soundness' Completeness' (hC ▸ hS ▸ imply_soundness)
+        (hC ▸ hCo ▸ implied_by_completeness) none := by
+  subst hC hS hCo
+  rfl
+
+/-- Two raw table literals with the same `name` and `arity` and without static rows are equal if
+their `Contains`, `Soundness` and `Completeness` are equal. With this lemma `simp` rewrites these
+predicates in such a literal. -/
+@[congr]
+theorem RawTable.mk_none_congr (name : String) (arity : ℕ)
+    {Contains Contains' Soundness Soundness' Completeness Completeness' :
+      Array (Vector F arity) → Vector F arity → Prop}
+    (imply_soundness : ∀ table row, Contains table row → Soundness table row)
+    (implied_by_completeness : ∀ table row, Completeness table row → Contains table row)
+    (hC : Contains = Contains') (hS : Soundness = Soundness')
+    (hCo : Completeness = Completeness') :
+    RawTable.mk name arity Contains Soundness Completeness imply_soundness implied_by_completeness
+        none =
+      RawTable.mk name arity Contains' Soundness' Completeness' (hC ▸ hS ▸ imply_soundness)
+        (hC ▸ hCo ▸ implied_by_completeness) none := by
+  subst hC hS hCo
+  rfl
 
 structure Lookup (F : Type) where
   table : RawTable F
@@ -63,6 +127,17 @@ structure Lookup (F : Type) where
 
 instance [Repr F] : Repr (Lookup F) where
   reprPrec l _ := "(Lookup " ++ l.table.name ++ " " ++ repr l.entry ++ ")"
+
+/-- The rows of a fixed table with rows of type `Row F`, each flattened into a vector of field
+elements. Membership in them is `Contains` on the flattened table, as in `Table.toRaw`. -/
+def StaticRows.toRaw {Contains : Array (Row F) → Row F → Prop}
+    (rows : StaticRows (Row F) Contains) :
+    StaticRows (Vector F (size Row)) fun t entry => Contains (t.map fromElements)
+      (fromElements entry) where
+  length := rows.length
+  row i := toElements (rows.row i)
+  contains_iff _ _ :=
+    (rows.contains_iff _ _).trans (exists_congr fun _ => ProvableType.fromElements_eq_iff)
 
 def Table.toRaw (table : Table F Row) : RawTable F where
   name := table.name
@@ -72,10 +147,58 @@ def Table.toRaw (table : Table F Row) : RawTable F where
   Completeness t row := table.Completeness (t.map fromElements) (fromElements row)
   imply_soundness _ row := table.imply_soundness _ (fromElements row)
   implied_by_completeness _ row := table.implied_by_completeness _ (fromElements row)
+  staticRows := match table.staticRows with
+    | none => none
+    | some rows => some rows.toRaw
+
+/-! The fields of `table.toRaw` other than `staticRows` do not read the static rows of `table`.
+Each lemma below states one of them as the same field of the table without static rows. The
+hypothesis `_h` restricts each equation to tables with static rows, so that `simp` does not
+rewrite a table without them again. -/
+
+/-- The name of `table.toRaw` is the name of the same table without static rows. -/
+@[circuit_norm]
+theorem Table.toRaw_name_of_isSome (table : Table F Row) (_h : table.staticRows.isSome) :
+    table.toRaw.name = { table with staticRows := none }.toRaw.name :=
+  rfl
+
+/-- The arity of `table.toRaw` is the arity of the same table without static rows. -/
+@[circuit_norm]
+theorem Table.toRaw_arity_of_isSome (table : Table F Row) (_h : table.staticRows.isSome) :
+    table.toRaw.arity = { table with staticRows := none }.toRaw.arity :=
+  rfl
+
+/-- `Contains` of `table.toRaw` is `Contains` of the same table without static rows. -/
+@[circuit_norm]
+theorem Table.toRaw_contains_of_isSome (table : Table F Row) (_h : table.staticRows.isSome) :
+    table.toRaw.Contains = { table with staticRows := none }.toRaw.Contains :=
+  rfl
+
+/-- `Soundness` of `table.toRaw` is `Soundness` of the same table without static rows. -/
+@[circuit_norm]
+theorem Table.toRaw_soundness_of_isSome (table : Table F Row) (_h : table.staticRows.isSome) :
+    table.toRaw.Soundness = { table with staticRows := none }.toRaw.Soundness :=
+  rfl
+
+/-- `Completeness` of `table.toRaw` is `Completeness` of the same table without static rows. -/
+@[circuit_norm]
+theorem Table.toRaw_completeness_of_isSome (table : Table F Row)
+    (_h : table.staticRows.isSome) :
+    table.toRaw.Completeness = { table with staticRows := none }.toRaw.Completeness :=
+  rfl
 
 def _root_.ProverData.getTable (data : ProverData F) {Row : TypeMap} [ProvableType Row]
   (table : Table F Row) : Array (Row F) :=
   data.getRows table.name Row
+
+/-- `ProverData.getTable` does not read the static rows of the table: it gives the same rows for
+the table without them. The hypothesis `_h` restricts the equation to tables with static rows, so
+that `simp` does not rewrite a table without them again. -/
+@[circuit_norm]
+theorem _root_.ProverData.getTable_of_isSome (data : ProverData F) (table : Table F Row)
+    (_h : table.staticRows.isSome) :
+    data.getTable table = data.getTable { table with staticRows := none } :=
+  rfl
 
 namespace Lookup
 variable {F : Type} [FiniteField F]
@@ -126,6 +249,102 @@ lemma completeness_def {Row : TypeMap} [ProvableType Row]
   simp only [CircuitType.eval_expression]
   rfl
 
+/-! `Lookup.Contains`, `Lookup.Soundness` and `Lookup.Completeness` do not read the static rows of
+the table. Each lemma below states one of them for a table with static rows as the same predicate
+for the table without them. The lemmas equate predicates on environments, so `simp` rewrites a
+lookup predicate also where it is not applied to an environment. The hypothesis `_h` restricts
+each equation to tables with static rows, so that `simp` does not rewrite a table without them
+again. -/
+
+/-- A lookup into `table.toRaw` holds exactly where the lookup into the same table without static
+rows holds. -/
+@[circuit_norm]
+theorem contains_toRaw_of_isSome {Row : TypeMap} [ProvableType Row] (table : Table F Row)
+    (_h : table.staticRows.isSome) (entry : Vector (Expression F) (size Row)) :
+    Contains { table := table.toRaw, entry } =
+      Contains { table := { table with staticRows := none }.toRaw, entry } :=
+  rfl
+
+/-- The soundness statement of a lookup into `table.toRaw` is that of the lookup into the same
+table without static rows. -/
+@[circuit_norm]
+theorem soundness_toRaw_of_isSome {Row : TypeMap} [ProvableType Row] (table : Table F Row)
+    (_h : table.staticRows.isSome) (entry : Vector (Expression F) (size Row)) :
+    Soundness { table := table.toRaw, entry } =
+      Soundness { table := { table with staticRows := none }.toRaw, entry } :=
+  rfl
+
+/-- The completeness statement of a lookup into `table.toRaw` is that of the lookup into the same
+table without static rows. -/
+@[circuit_norm]
+theorem completeness_toRaw_of_isSome {Row : TypeMap} [ProvableType Row] (table : Table F Row)
+    (_h : table.staticRows.isSome) (entry : Vector (Expression F) (size Row)) :
+    Completeness { table := table.toRaw, entry } =
+      Completeness { table := { table with staticRows := none }.toRaw, entry } :=
+  rfl
+
+/-- A lookup into a raw table literal holds exactly where the lookup into the same literal with
+`staticRows := none` holds. For a literal without static rows both sides are the same term, so
+`simp` leaves it as it is. -/
+@[circuit_norm]
+theorem contains_mk_staticRows (name : String) (arity : ℕ)
+    {Contains Soundness Completeness : Array (Vector F arity) → Vector F arity → Prop}
+    (imply_soundness : ∀ table row, Contains table row → Soundness table row)
+    (implied_by_completeness : ∀ table row, Completeness table row → Contains table row)
+    (staticRows : Option (StaticRows (Vector F arity) Contains))
+    (entry : Vector (Expression F) arity) :
+    Lookup.Contains
+        { table := RawTable.mk name arity Contains Soundness Completeness imply_soundness
+            implied_by_completeness staticRows, entry } =
+      Lookup.Contains
+          { table := RawTable.mk name arity Contains Soundness Completeness imply_soundness
+              implied_by_completeness none, entry } :=
+  rfl
+
+/-- The soundness statement of a lookup into a raw table literal is that of the lookup into the
+same literal with `staticRows := none`. For a literal without static rows both sides are the same
+term, so `simp` leaves it as it is. -/
+@[circuit_norm]
+theorem soundness_mk_staticRows (name : String) (arity : ℕ)
+    {Contains Soundness Completeness : Array (Vector F arity) → Vector F arity → Prop}
+    (imply_soundness : ∀ table row, Contains table row → Soundness table row)
+    (implied_by_completeness : ∀ table row, Completeness table row → Contains table row)
+    (staticRows : Option (StaticRows (Vector F arity) Contains))
+    (entry : Vector (Expression F) arity) :
+    Lookup.Soundness
+        { table := RawTable.mk name arity Contains Soundness Completeness imply_soundness
+            implied_by_completeness staticRows, entry } =
+      Lookup.Soundness
+          { table := RawTable.mk name arity Contains Soundness Completeness imply_soundness
+              implied_by_completeness none, entry } :=
+  rfl
+
+/-- The completeness statement of a lookup into a raw table literal is that of the lookup into
+the same literal with `staticRows := none`. For a literal without static rows both sides are the
+same term, so `simp` leaves it as it is. -/
+@[circuit_norm]
+theorem completeness_mk_staticRows (name : String) (arity : ℕ)
+    {Contains Soundness Completeness : Array (Vector F arity) → Vector F arity → Prop}
+    (imply_soundness : ∀ table row, Contains table row → Soundness table row)
+    (implied_by_completeness : ∀ table row, Completeness table row → Contains table row)
+    (staticRows : Option (StaticRows (Vector F arity) Contains))
+    (entry : Vector (Expression F) arity) :
+    Lookup.Completeness
+        { table := RawTable.mk name arity Contains Soundness Completeness imply_soundness
+            implied_by_completeness staticRows, entry } =
+      Lookup.Completeness
+          { table := RawTable.mk name arity Contains Soundness Completeness imply_soundness
+              implied_by_completeness none, entry } :=
+  rfl
+
+/-- If the table of `lookup` has static rows, `lookup.Contains env` holds exactly if the entry
+evaluated in `env` is one of these rows. For a table built with `Table.fromStatic`, `rfl` proves
+the hypothesis `h`. -/
+theorem contains_iff_of_isSome {lookup : Lookup F} (h : lookup.table.staticRows.isSome)
+    (env : Environment F) :
+    lookup.Contains env ↔ ∃ i, lookup.entry.map env = (lookup.table.staticRows.get h).row i :=
+  (lookup.table.staticRows.get h).contains_iff _ _
+
 end Lookup
 
 variable {Input Output : TypeMap} [ProvableType Input] [ProvableType Output]
@@ -153,6 +372,7 @@ def toTable (table : StaticTable F Row) : Table F Row where
   Completeness _ := table.Spec
   imply_soundness _ row := (table.contains_iff row).mp
   implied_by_completeness _ row := (table.contains_iff row).mpr
+  staticRows := some { length := table.length, row := table.row, contains_iff _ _ := .rfl }
 end StaticTable
 
 @[circuit_norm]
@@ -188,6 +408,22 @@ lemma eval_hintGet [FiniteField F] (table : Table F Row) (row : U64Expr F) (ctx 
     rw [ProvableType.toElements_fromElements, Vector.mapFinRange_eq_self]
   · simp [h, Vector.mapFinRange_eq_self]
     simp only [default, ProvableType.toElements_fromElements]
+
+/-- `Table.dataGet` does not read the static rows of the table: it reads the same row of the
+table without them. The hypothesis `_h` restricts the equation to tables with static rows, so that
+`simp` does not rewrite a table without them again. -/
+@[circuit_norm]
+theorem dataGet_of_isSome (table : Table F Row) (_h : table.staticRows.isSome) (row : U64Expr F) :
+    table.dataGet row = dataGet { table with staticRows := none } row :=
+  rfl
+
+/-- `Table.hintGet` does not read the static rows of the table: it reads the same row of the
+table without them. The hypothesis `_h` restricts the equation to tables with static rows, so that
+`simp` does not rewrite a table without them again. -/
+@[circuit_norm]
+theorem hintGet_of_isSome (table : Table F Row) (_h : table.staticRows.isSome) (row : U64Expr F) :
+    table.hintGet row = hintGet { table with staticRows := none } row :=
+  rfl
 
 end Table
 
