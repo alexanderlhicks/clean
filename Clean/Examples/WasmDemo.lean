@@ -66,16 +66,18 @@ def r1csBin : Except String ByteArray := compileR1CSBin p1009 2 ["a", "b"] [2] o
   let binary ← match wasm with
     | .ok b => pure b
     | .error e => throw <| IO.userError s!"compileModule: {e}"
-  IO.FS.writeBinFile (System.FilePath.mk "/tmp/wasm_demo_circuit.wasm") binary
+  let dir ← IO.FS.createTempDir
+  let wasmPath := dir / "wasm_demo_circuit.wasm"
+  IO.FS.writeBinFile wasmPath binary
   let r1cs ← match r1csJson with
     | .ok s => pure s
     | .error e => throw <| IO.userError s!"compileR1CS: {e}"
-  IO.FS.writeFile (System.FilePath.mk "/tmp/wasm_demo_circuit.r1cs.json") r1cs
+  IO.FS.writeFile (dir / "wasm_demo_circuit.r1cs.json") r1cs
   let bin ← match r1csBin with
     | .ok b => pure b
     | .error e => throw <| IO.userError s!"compileR1CSBin: {e}"
-  IO.FS.writeBinFile (System.FilePath.mk "/tmp/wasm_demo_circuit.r1cs") bin
-  IO.println s!"wrote /tmp/wasm_demo_circuit.wasm ({binary.size} bytes), .r1cs.json and .r1cs ({bin.size} bytes)"
+  IO.FS.writeBinFile (dir / "wasm_demo_circuit.r1cs") bin
+  IO.println s!"wrote {wasmPath} ({binary.size} bytes), .r1cs.json and .r1cs ({bin.size} bytes)"
 
 end Examples.WasmDemo
 
@@ -116,11 +118,15 @@ def poseidonCompiled : Except String (CompiledCircuit Specs.Poseidon.F) :=
   let compiled ← match poseidonCompiled with
     | .ok c => pure c
     | .error e => throw <| IO.userError s!"TopLevelCircuit.compile: {e}"
-  IO.FS.writeBinFile (System.FilePath.mk "/tmp/poseidon_demo.wasm") compiled.wasm
-  IO.FS.writeBinFile (System.FilePath.mk "/tmp/poseidon_demo.r1cs") compiled.r1csBin
+  let dir ← IO.FS.createTempDir
+  let wasmPath := dir / "poseidon_demo.wasm"
+  let r1csPath := dir / "poseidon_demo.r1cs"
+  IO.FS.writeBinFile wasmPath compiled.wasm
+  IO.FS.writeBinFile r1csPath compiled.r1csBin
   let expected := Specs.PoseidonOptimized.poseidon Specs.PoseidonOptimized.params_t2
     #v[(0 : Specs.Poseidon.F)]
-  IO.println s!"wrote /tmp/poseidon_demo.wasm ({compiled.wasm.size} bytes) and /tmp/poseidon_demo.r1cs ({compiled.r1csBin.size} bytes)"
+  IO.println <| s!"wrote {wasmPath} ({compiled.wasm.size} bytes) and {r1csPath} " ++
+    s!"({compiled.r1csBin.size} bytes)"
   IO.println s!"Lean ground truth: poseidon1(0) = {ZMod.val expected}"
 
 end Examples.WasmDemo.Poseidon
@@ -146,14 +152,17 @@ def poseidonR1CSBin : Except String ByteArray :=
   let binary ← match poseidonWasm with
     | .ok b => pure b
     | .error e => throw <| IO.userError s!"TopLevelCircuit.toWasm: {e}"
-  IO.FS.writeBinFile (System.FilePath.mk "/tmp/poseidon_bls12_381_demo.wasm") binary
+  let dir ← IO.FS.createTempDir
+  let wasmPath := dir / "poseidon_bls12_381_demo.wasm"
+  let r1csPath := dir / "poseidon_bls12_381_demo.r1cs"
+  IO.FS.writeBinFile wasmPath binary
   let r1cs ← match poseidonR1CSBin with
     | .ok b => pure b
     | .error e => throw <| IO.userError s!"TopLevelCircuit.toR1CSBin: {e}"
-  IO.FS.writeBinFile (System.FilePath.mk "/tmp/poseidon_bls12_381_demo.r1cs") r1cs
+  IO.FS.writeBinFile r1csPath r1cs
   let expected := Specs.PoseidonOptimized.poseidon Specs.PoseidonOptimized.BLS12_381.params_t3
     #v[(1 : F pBLS12_381), 2]
-  IO.println s!"wrote /tmp/poseidon_bls12_381_demo.wasm ({binary.size} bytes) and /tmp/poseidon_bls12_381_demo.r1cs ({r1cs.size} bytes)"
+  IO.println s!"wrote {wasmPath} ({binary.size} bytes) and {r1csPath} ({r1cs.size} bytes)"
   IO.println s!"Lean ground truth: BLS12-381 poseidon2([1, 2]) = {ZMod.val expected}"
 
 end Examples.WasmDemo.PoseidonBLS12_381

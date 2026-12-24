@@ -2,6 +2,8 @@ module
 
 public import Mathlib.Data.ZMod.Basic
 import CompPoly.Fields.PrattCertificate
+import Mathlib.Tactic.NormNum
+meta import CompPoly.Fields.PrattCertificate
 
 @[expose] public section
 
@@ -11,7 +13,6 @@ import CompPoly.Fields.PrattCertificate
 Defines the primes `p1009`, `pBabybear`, `pMersenne` and `pSHA256`, with `Fact` instances for
 primality and for the lower bounds that gadgets assume. The kernel checks each primality proof
 through a Pratt certificate that CompPoly's `pratt` tactic computes.
-`CompPoly.Fields.PrattCertificate` is a private import, so this module does not re-export it.
 -/
 
 def p1009 := 1009
@@ -32,6 +33,4 @@ instance : Fact (pSHA256 > 2^33) := ⟨by norm_num [pSHA256]⟩
 instance : Fact (pBabybear > 512) := ⟨by norm_num [pBabybear]⟩
 instance : Fact (pBabybear > 2^16 + 2^8) := ⟨by norm_num [pBabybear]⟩
 instance : Fact (pMersenne > 512) := ⟨by norm_num [pMersenne]⟩
-
-instance : Fact (pBabybear > 2^16 + 2^8) := ⟨by norm_num [pBabybear]⟩
 instance : Fact (pMersenne > 2^16 + 2^8) := ⟨by norm_num [pMersenne]⟩
