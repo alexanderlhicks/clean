@@ -8,7 +8,7 @@ public import Clean.Utils.Primes
 /-!
 # Axiom pins for the small field primes
 
-Pins the axioms of the ten `Fact` instances in `Clean.Utils.Primes` and of one gadget soundness
+Pins the axioms of the nine `Fact` instances in `Clean.Utils.Primes` and of one gadget soundness
 theorem over `pBabybear`. A proof that relies on native evaluation adds an axiom to the output
 of `#print axioms`, and the build of this module then fails.
 -/
@@ -36,8 +36,7 @@ namespace TestPrimes
 #print axioms primeSHA256
 
 -- The bound instances depend only on the three standard axioms. `Clean.Utils.Primes` declares
--- them without a name, so each guard uses the name that Lean generates. The name with the suffix
--- `_1` is the second declaration of `Fact (pBabybear > 2^16 + 2^8)`.
+-- them without a name, so each guard uses the name that Lean generates.
 
 /--
 info: 'instFactGtNatPSHA256HPowOfNat' depends on axioms:
@@ -66,13 +65,6 @@ info: 'instFactGtNatPMersenneOfNat' depends on axioms:
 -/
 #guard_msgs in
 #print axioms instFactGtNatPMersenneOfNat
-
-/--
-info: 'instFactGtNatPBabybearHAddHPowOfNat_1' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms instFactGtNatPBabybearHAddHPowOfNat_1
 
 /--
 info: 'instFactGtNatPMersenneHAddHPowOfNat' depends on axioms:
