@@ -267,6 +267,85 @@ def ofAssertionSplit {F : Type} [FiniteField F] {Pub Prv : TypeMap}
     exact ⟨c.completeness offset env input_var h_env (pub, prv) h_eval (hAssump pub prv h_pub)
       h_spec, trivial⟩
 
+/-! ### Unfolding under a projection
+
+`circuit_norm` rewrites a projection of a wrapped circuit, such as `(ofPublic c).Spec pub u out`
+or `(ofPublic c).base`, to the value that the constructor gives the field. The rewrite unfolds the
+constructor under the projection, so it does not depend on the proof passed as `hAssump`. It is
+definitional, so `dsimp only [circuit_norm]` performs it too, also in a dependent position such
+as the length of a `Vector`. On the instance path, `(ofPublic c).elaborated.localLength x`,
+`simp` does not visit the instance argument, so a second step rewrites the wrapped circuit there.
+
+Only `circuit_norm` does this. The constructors are ordinary definitions: plain `simp` and
+`dsimp` leave a projection of a wrapped circuit as it is, and a simp rule whose left side is such
+a projection fires as stated. A wrapped circuit outside a projection stays folded.
+
+The rewrite unfolds only the `of*` constructors. It finds them directly, behind an `abbrev` or
+behind a local definition such as `let top := ofPublic c`. A field of a `TopLevelCircuit` defined
+directly stays as it is, and so does a field of a `def` that names a wrapped circuit.
+`simp only [circuit_norm, top]` unfolds such a `def top` in the `main` argument of
+`top.elaborated.localLength x` and not in its instance argument. The term reduces after
+`unfold top`, or if `top` is an `abbrev`. `reduceOfProj?` lists the nine constructors and unfolds
+no constructor outside that list. -/
+
+open Lean Meta in
+/-- If `e` is a projection of a `TopLevelCircuit` built by one of the `of*` constructors,
+possibly behind an `abbrev` or a local definition, the value that the constructor gives the field.
+The constructor is unfolded under the projection, so no proof passed as `hAssump` is unified. -/
+private meta def reduceOfProj? (e : Expr) : MetaM (Option Expr) := do
+  let .const projName _ := e.getAppFn | return none
+  let some info ← getProjectionFnInfo? projName | return none
+  let self ← whnfR (e.getArg! info.numParams)
+  let .const ctor _ := self.getAppFn | return none
+  unless [``ofPublic, ``ofPrivate, ``ofSplit, ``ofGeneralPublic, ``ofGeneralPrivate,
+      ``ofGeneralSplit, ``ofAssertionPublic, ``ofAssertionPrivate,
+      ``ofAssertionSplit].contains ctor do
+    return none
+  let some self ← withDefault <| unfoldDefinition? self | return none
+  reduceProj? (mkProj ``TopLevelCircuit info.i self)
+
+open Lean Meta Simp in
+/-- Reduce a projection of a wrapped circuit to the value that the constructor gives the field. -/
+private meta def projSimproc (e : Expr) : SimpM DStep := do
+  let some e ← reduceOfProj? e | return .continue
+  return .visit e
+
+open Lean Meta Simp in
+/-- Reduce the wrapped circuit in the instance argument `(ofPublic c).base.elaborated` of an
+`ElaboratedCircuit` projection, such as `(ofPublic c).elaborated.localLength x`. The instance
+argument depends on the `main` argument, so `simp` does not visit it, and `projSimproc` alone
+leaves it unreduced. `simp` passes the projection without further arguments, so the instance is
+the last argument of `e`. -/
+private meta def elaboratedSimproc (e : Expr) : SimpM DStep := do
+  let inst := e.appArg!
+  unless inst.isAppOf ``FormalCircuitBase.elaborated do return .continue
+  let some base ← reduceOfProj? inst.appArg! | return .continue
+  return .visit (mkApp e.appFn! (mkApp inst.appFn! base))
+
+/-- Reduce the `Spec` of a wrapped circuit to the value that its constructor gives. -/
+dsimproc [circuit_norm] specReduce (TopLevelCircuit.Spec _) := projSimproc
+/-- Reduce the `PublicAssumptions` of a wrapped circuit to the value that its constructor gives. -/
+dsimproc [circuit_norm] publicAssumptionsReduce (TopLevelCircuit.PublicAssumptions _) :=
+  projSimproc
+/-- Reduce the `ProverAssumptions` of a wrapped circuit to the value that its constructor gives. -/
+dsimproc [circuit_norm] proverAssumptionsReduce (TopLevelCircuit.ProverAssumptions _) :=
+  projSimproc
+/-- Reduce the `base` of a wrapped circuit to the value that its constructor gives. -/
+dsimproc [circuit_norm] baseReduce (TopLevelCircuit.base _) := projSimproc
+/-- Reduce the wrapped circuit in the instance argument of `ElaboratedCircuit.localLength`. -/
+dsimproc [circuit_norm] elaboratedLocalLengthReduce
+    (@ElaboratedCircuit.localLength _ _ _ _ _ _ _ (_ : ElaboratedCircuit _ _ _ _)) :=
+    elaboratedSimproc
+/-- Reduce the wrapped circuit in the instance argument of `ElaboratedCircuit.output`. -/
+dsimproc [circuit_norm] elaboratedOutputReduce
+    (@ElaboratedCircuit.output _ _ _ _ _ _ _ (_ : ElaboratedCircuit _ _ _ _)) :=
+    elaboratedSimproc
+/-- Reduce the wrapped circuit in the instance argument of
+`ElaboratedCircuit.channelsWithGuarantees`. -/
+dsimproc [circuit_norm] elaboratedChannelsWithGuaranteesReduce
+    (@ElaboratedCircuit.channelsWithGuarantees _ _ _ _ _ _ _ (_ : ElaboratedCircuit _ _ _ _)) :=
+    elaboratedSimproc
+
 end TopLevelCircuit
 
 end Clean
