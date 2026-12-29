@@ -240,6 +240,74 @@ def FormalCircuitBase.comap {Input' : TypeMap} [ProvableType Input']
   requirementsChannelsLawful x := base.requirementsChannelsLawful (proj x)
   computableWitnesses _ x env env' := base.computableWitnesses.inline (h_proj env env' x)
 
+namespace FormalCircuitBase
+section
+variable {Input' : TypeMap} [ProvableType Input'] (base : FormalCircuitBase F Input Output)
+  (proj : Var Input' F → Var Input F)
+  (h_proj : ∀ (env env' : ProverEnvironment F) (x : Var Input' F),
+    eval env x = eval env' x → eval env (proj x) = eval env' (proj x))
+
+/-- `base.comap proj h_proj` has the name of `base`. -/
+@[circuit_norm]
+theorem comap_name : (base.comap proj h_proj).name = base.name := rfl
+
+/-- The `main` of `base.comap proj h_proj` at `x` is the `main` of `base` at `proj x`. -/
+@[circuit_norm]
+theorem comap_main (x : Var Input' F) :
+    (base.comap proj h_proj).main x = base.main (proj x) := rfl
+
+/-- The exposed channels of `base.comap proj h_proj` at `x` and `offset` are those of `base` at
+`proj x` and `offset`. -/
+@[circuit_norm]
+theorem comap_exposedChannels (x : Var Input' F) (offset : ℕ) :
+    (base.comap proj h_proj).exposedChannels x offset =
+      base.exposedChannels (proj x) offset := rfl
+
+/-- `base.comap proj h_proj` has the requirement channels of `base`. -/
+@[circuit_norm]
+theorem comap_channelsWithRequirements :
+    (base.comap proj h_proj).channelsWithRequirements = base.channelsWithRequirements := rfl
+
+/-- The local length of `base.comap proj h_proj` at `x` is the local length of `base` at
+`proj x`. -/
+@[circuit_norm]
+theorem comap_localLength (x : Var Input' F) :
+    (base.comap proj h_proj).localLength x = base.localLength (proj x) := rfl
+
+/-- The output of `base.comap proj h_proj` at `x` and `offset` is the output of `base` at
+`proj x` and `offset`. -/
+@[circuit_norm]
+theorem comap_output (x : Var Input' F) (offset : ℕ) :
+    (base.comap proj h_proj).output x offset = base.output (proj x) offset := rfl
+
+/-- `base.comap proj h_proj` has the guarantee channels of `base`. -/
+@[circuit_norm]
+theorem comap_channelsWithGuarantees :
+    (base.comap proj h_proj).channelsWithGuarantees = base.channelsWithGuarantees := rfl
+
+/-- The elaborated local length of `base.comap proj h_proj` at `x` is the elaborated local length
+of `base` at `proj x`. -/
+@[circuit_norm]
+theorem comap_elaborated_localLength (x : Var Input' F) :
+    (base.comap proj h_proj).elaborated.localLength x =
+      base.elaborated.localLength (proj x) := rfl
+
+/-- The elaborated output of `base.comap proj h_proj` at `x` and `offset` is the elaborated
+output of `base` at `proj x` and `offset`. -/
+@[circuit_norm]
+theorem comap_elaborated_output (x : Var Input' F) (offset : ℕ) :
+    (base.comap proj h_proj).elaborated.output x offset =
+      base.elaborated.output (proj x) offset := rfl
+
+/-- The elaborated guarantee channels of `base.comap proj h_proj` are those of `base`. -/
+@[circuit_norm]
+theorem comap_elaborated_channelsWithGuarantees :
+    (base.comap proj h_proj).elaborated.channelsWithGuarantees =
+      base.elaborated.channelsWithGuarantees := rfl
+
+end
+end FormalCircuitBase
+
 @[circuit_norm]
 def Soundness (F : Type) [FiniteField F] (main : Var Input F → Circuit F (Var Output F))
     [elaborated : ElaboratedCircuit F Input Output main]
